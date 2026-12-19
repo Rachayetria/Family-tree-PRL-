@@ -1,0 +1,828 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Swipe to Match</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Cormorant+Garamond:ital@0;1&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #07040d; --bg2: #130a1c; --bg3: #1c1030;
+  --gold: #d4af37; --gold2: #f3e5ab; --soft: #f3e5ab;
+  --vio: #8a63be; --wine: #3a1030; --fg: #e6e1f0; --mu: #a094b0;
+  --ln: rgba(212,175,55,.24); --shadow: 0 4px 32px rgba(0,0,0,.7);
+  --hd: 'Cinzel', Georgia, serif; --sf: 'Cormorant Garamond', Georgia, serif; --ui: 'Inter', system-ui, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  background: radial-gradient(ellipse at 50% -5%, #2a1248 0, #12081f 38%, var(--bg) 75%) fixed;
+  color: var(--fg); font-family: var(--sf); font-size: 17px; min-height: 100vh;
+  display: flex; flex-direction: column; align-items: center; overflow-x: hidden;
+}
+.page { width: 100%; max-width: 460px; padding: 0 20px 60px; }
+.site-header { width: 100%; text-align: center; padding: 28px 20px 20px; border-bottom: 1px solid var(--ln); margin-bottom: 24px; }
+.site-header .label { font-family: var(--ui); font-size: .72rem; letter-spacing: .22em; text-transform: uppercase; color: var(--gold); margin-bottom: 10px; }
+.site-header h1 { font-family: var(--hd); font-weight: 700; font-size: clamp(1.3rem, 5vw, 1.9rem); color: var(--gold2); line-height: 1.3; margin-bottom: 8px; }
+.site-header p { font-size: .98rem; color: var(--mu); font-style: italic; }
+
+.hide { display: none !important; }
+
+/* Top counters, Tinder-style */
+.counters { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; font-family: var(--ui); font-size: .85rem; color: var(--mu); }
+.counters .x { color: var(--vio); } .counters .heart { color: var(--gold); }
+.prog-bar { height: 3px; background: var(--ln); border-radius: 2px; margin-bottom: 20px; overflow: hidden; }
+.prog-fill { height: 100%; background: var(--gold); transition: width .3s ease; }
+
+/* Card stack */
+.deck { position: relative; height: 420px; margin-bottom: 22px; touch-action: pan-y; }
+.swipe-card {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(ellipse at 50% 0%, rgba(138,99,190,.16) 0%, transparent 55%),
+    linear-gradient(180deg, rgba(28,16,48,.96), rgba(19,10,28,.96));
+  border: 1px solid var(--ln); border-radius: 20px; padding: 0;
+  box-shadow: var(--shadow), inset 0 0 0 4px var(--bg), inset 0 0 0 5px var(--ln);
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+  cursor: grab; user-select: none; text-align: center; padding: 34px 26px 28px;
+  transition: transform .25s ease, opacity .25s ease;
+  overflow: hidden;
+}
+.swipe-card::before {
+  content: ''; position: absolute; left: 50%; bottom: -70px; width: 220px; height: 220px;
+  transform: translateX(-50%); border-radius: 50%;
+  background: radial-gradient(circle, rgba(212,175,55,.1) 0%, transparent 70%);
+  pointer-events: none;
+}
+.swipe-card:active { cursor: grabbing; }
+.swipe-card.stack-1 { transform: translateY(14px) scale(.96); opacity: .55; z-index: 1; }
+.swipe-card.stack-2 { transform: translateY(26px) scale(.92); opacity: .3; z-index: 0; }
+.swipe-card.top { z-index: 2; }
+.card-sigil { width: 46px; height: 46px; opacity: .85; margin-bottom: 6px; }
+.card-sigil svg { width: 100%; height: 100%; }
+.card-mark { font-family: var(--ui); font-size: .68rem; letter-spacing: .15em; text-transform: uppercase; color: var(--gold); margin-bottom: 4px; }
+.card-line-wrap { flex: 1; display: flex; align-items: center; justify-content: center; padding: 10px 2px; }
+.card-line { font-family: var(--sf); font-size: 1.5rem; line-height: 1.45; color: var(--fg); font-style: italic; }
+.card-tags { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 10px; }
+.card-tag { font-family: var(--ui); font-size: .68rem; letter-spacing: .06em; text-transform: uppercase; color: var(--mu); border: 1px solid var(--ln); border-radius: 99px; padding: 5px 12px; background: rgba(7,4,13,.4); }
+.stamp { position: absolute; top: 36px; font-family: var(--ui); font-weight: 700; font-size: 1.5rem; letter-spacing: .08em; padding: 8px 16px; border: 3px solid; border-radius: 10px; opacity: 0; transform: rotate(-18deg); pointer-events: none; }
+.stamp.yes { right: 24px; color: var(--gold); border-color: var(--gold); transform: rotate(14deg); }
+.stamp.no { left: 24px; color: var(--vio); border-color: var(--vio); transform: rotate(-14deg); }
+
+/* Vote toast - brief "LIKED"/"PASSED" feedback that floats up and fades after every swipe */
+.vote-toast {
+  position: fixed; left: 50%; top: 42%; transform: translate(-50%, 0); z-index: 50;
+  font-family: var(--ui); font-weight: 700; font-size: 1.3rem; letter-spacing: .12em; text-transform: uppercase;
+  padding: 10px 26px; border-radius: 99px; pointer-events: none; opacity: 0;
+  background: rgba(7,4,13,.72); border: 1.5px solid var(--ln);
+}
+.vote-toast.yes { color: var(--gold); border-color: var(--gold); }
+.vote-toast.no { color: var(--vio); border-color: var(--vio); }
+.vote-toast.fire { animation: voteUp .75s ease forwards; }
+@keyframes voteUp {
+  0% { opacity: 0; transform: translate(-50%, 10px) scale(.9); }
+  18% { opacity: 1; transform: translate(-50%, 0) scale(1.04); }
+  35% { transform: translate(-50%, 0) scale(1); }
+  100% { opacity: 0; transform: translate(-50%, -70px) scale(1); }
+}
+
+/* Tinder-style action buttons */
+.action-row { display: flex; justify-content: center; gap: 28px; margin-bottom: 10px; }
+.action-btn {
+  width: 62px; height: 62px; border-radius: 50%; border: 1.5px solid var(--ln);
+  background: rgba(7,4,13,.6); display: flex; align-items: center; justify-content: center;
+  font-size: 1.6rem; cursor: pointer; transition: transform .1s, border-color .2s;
+}
+.action-btn:active { transform: scale(.9); }
+.action-btn.no { color: var(--vio); border-color: rgba(138,99,190,.5); }
+.action-btn.no:hover { border-color: var(--vio); }
+.action-btn.yes { color: var(--gold); border-color: rgba(212,175,55,.5); font-size: 1.9rem; }
+.action-btn.yes:hover { border-color: var(--gold); }
+.swipe-hint { text-align: center; font-family: var(--ui); font-size: .78rem; color: var(--mu); }
+
+/* Result */
+.result { display: none; }
+.result.show { display: block; }
+.res-header { background: linear-gradient(180deg, rgba(28,16,48,.9), rgba(19,10,28,.9)); border: 1px solid var(--ln); border-radius: 14px; padding: 32px 24px; text-align: center; margin-bottom: 20px; box-shadow: var(--shadow), inset 0 0 0 4px var(--bg), inset 0 0 0 5px var(--ln); }
+.res-avatar { width: 84px; height: 84px; border-radius: 50%; margin: 0 auto 16px; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 35% 25%, rgba(138,99,190,.5), rgba(28,16,48,.9) 70%);
+  border: 1.5px solid var(--gold); box-shadow: 0 0 0 4px rgba(212,175,55,.1), 0 6px 20px rgba(0,0,0,.5); }
+.res-avatar span { font-family: var(--hd); font-weight: 700; font-size: 1.9rem; color: var(--gold2); }
+.res-you { font-family: var(--ui); font-size: .72rem; letter-spacing: .2em; text-transform: uppercase; color: var(--gold); margin-bottom: 10px; }
+.res-name { font-family: var(--hd); font-weight: 700; font-size: 1.6rem; color: var(--gold2); line-height: 1.3; margin-bottom: 6px; }
+.res-pct { font-family: var(--ui); font-size: 1.05rem; color: var(--vio); margin-bottom: 14px; }
+.res-fam { color: var(--mu); font-style: italic; margin-bottom: 16px; font-size: 1rem; }
+.res-tags { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-bottom: 16px; }
+.res-tags .tag-pill { font-family: var(--ui); font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--gold2); border: 1px solid var(--gold); border-radius: 99px; padding: 6px 14px; background: rgba(212,175,55,.08); }
+.res-common { font-family: var(--ui); font-size: .82rem; color: var(--mu); margin-bottom: 18px; line-height: 1.6; }
+.res-common strong { color: var(--vio); font-weight: 600; }
+.res-role { color: var(--soft); font-size: 1.05rem; margin-bottom: 18px; line-height: 1.6; text-align: left; }
+.res-quotes { text-align: left; border-top: 1px solid var(--ln); padding-top: 16px; }
+.res-quotes blockquote { font-style: italic; color: var(--fg); font-size: 1rem; line-height: 1.5; margin-bottom: 8px; }
+.res-quotes cite { font-family: var(--ui); font-size: .74rem; color: var(--mu); font-style: normal; }
+
+.share-box { background: linear-gradient(180deg, rgba(28,16,48,.9), rgba(19,10,28,.9)); border: 1px solid var(--ln); border-radius: 14px; padding: 24px 20px; text-align: center; box-shadow: inset 0 0 0 4px var(--bg), inset 0 0 0 5px var(--ln); }
+.share-box h3 { font-family: var(--ui); font-size: .85rem; letter-spacing: .1em; text-transform: uppercase; color: var(--mu); margin-bottom: 16px; font-weight: 600; }
+.share-text { background: rgba(7,4,13,.6); border: 1px solid var(--ln); border-radius: 8px; padding: 14px; font-size: .92rem; color: var(--soft); line-height: 1.5; margin-bottom: 16px; font-style: italic; text-align: left; white-space: pre-line; }
+.card-preview { width: 100%; max-width: 280px; margin: 0 auto 16px; border-radius: 12px; border: 1px solid var(--ln); display: block; box-shadow: 0 8px 28px rgba(0,0,0,.5); }
+.copy-msg { font-family: var(--ui); font-size: .8rem; color: var(--mu); margin-top: 10px; min-height: 18px; }
+
+.btn { display: inline-block; padding: 12px 28px; background: transparent; border: 1px solid var(--gold); border-radius: 99px; color: var(--soft); font-family: var(--ui); font-weight: 500; font-size: .92rem; cursor: pointer; transition: background .2s, color .2s; text-decoration: none; }
+.btn:hover { background: var(--gold); color: #1a1020; }
+.btn.primary { background: var(--gold); color: #1a1020; }
+.btn.primary:hover { background: var(--gold2); }
+.btn-row { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 20px; }
+
+.site-footer { margin-top: 40px; text-align: center; padding: 24px 20px; border-top: 1px solid var(--ln); width: 100%; }
+.site-footer p { font-family: var(--ui); font-size: .8rem; color: var(--mu); }
+
+#result-section.twist .res-header{border-color:var(--vio)}
+#result-section.twist #res-pct{color:var(--vio)}
+
+.undo-row{text-align:center;margin:-6px 0 14px}
+.undo-link{background:none;border:0;color:var(--mu);font-family:var(--ui);font-size:.8rem;text-decoration:underline;cursor:pointer;padding:4px}
+.undo-link:disabled{opacity:.35;cursor:default;text-decoration:none}
+
+.overlay-mask{position:fixed;inset:0;background:rgba(5,2,10,.82);display:none;align-items:center;justify-content:center;z-index:50;padding:20px}
+.overlay-mask.show{display:flex}
+.overlay-box{background:var(--bg2);border:1px solid var(--gold);border-radius:14px;padding:26px 22px;max-width:360px;text-align:center}
+.overlay-box h3{font-family:var(--hd);color:var(--gold2);margin-bottom:10px;font-size:1.15rem}
+.overlay-box p{font-size:.95rem;color:var(--mu);margin-bottom:16px;line-height:1.5;font-style:normal}
+.overlay-note{font-size:.82rem;color:var(--gold);word-break:break-all;margin-top:10px;font-family:var(--ui)}
+.overlay-close{margin-top:14px;background:none;border:0;color:var(--mu);font-family:var(--ui);font-size:.82rem;text-decoration:underline;cursor:pointer}
+</style>
+</head>
+<body>
+
+<header class="site-header">
+  <div class="label">Rachayetria Universe</div>
+  <h1>Swipe to Match</h1>
+  <p>24 real traits from the books. No names shown. Swipe yes or no on each - we'll tell you who you matched with.</p>
+</header>
+
+<main class="page">
+
+  <section id="deck-section">
+    <div class="counters"><span class="x" id="count-no">✕ 0</span><span class="prog-text">Card <span id="card-idx">1</span> / <span id="card-total">16</span></span><span class="heart" id="count-yes">0 ♥</span></div>
+    <div class="undo-row"><button id="undo-btn" class="undo-link" onclick="undoLast()" disabled>Undo last swipe</button></div>
+    <div class="prog-bar"><div class="prog-fill" id="prog" style="width:0%"></div></div>
+    <div class="deck" id="deck"></div>
+    <div class="vote-toast" id="vote-toast"></div>
+    <div class="action-row">
+      <button class="action-btn no" onclick="choose('no')">✕</button>
+      <button class="action-btn yes" onclick="choose('yes')">♥</button>
+    </div>
+    <div class="swipe-hint">Swipe left to pass, right if that's your type - or tap the buttons.</div>
+  </section>
+
+  <section class="result" id="result-section">
+    <div class="res-header">
+      <div class="res-avatar" id="res-avatar"></div>
+      <div class="res-you" id="res-you">You matched with</div>
+      <div class="res-name" id="res-name"></div>
+      <div class="res-pct" id="res-pct"></div>
+      <div class="res-fam" id="res-fam"></div>
+      <div class="res-common" id="res-common"></div>
+      <div class="res-role" id="res-role"></div>
+      <div class="res-quotes" id="res-quotes"></div>
+    </div>
+    <div class="share-box">
+      <h3>Share your match</h3>
+      <canvas id="card-canvas" width="1080" height="1350" style="display:none"></canvas>
+      <img id="card-preview" class="card-preview" alt="Your match card" hidden>
+      <div class="share-text" id="share-text"></div>
+      <div class="btn-row" style="margin-top:0">
+        <button class="btn primary" onclick="shareToFriends()">Share with friends</button>
+        <button class="btn" onclick="downloadCard()">Download image</button>
+        <button class="btn" onclick="copyResult()">Copy text</button>
+      </div>
+      <div class="copy-msg" id="copy-msg"></div>
+    </div>
+    <div class="btn-row">
+      <button class="btn primary" onclick="restart()">Swipe again</button>
+      <a class="btn" id="read-link" href="#" target="_blank">Read the books</a>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <p>All stories and characters belong to the author of the Rachayetria Universe.</p>
+</footer>
+
+<script>
+// ── CONFIG ── edit this one line ──
+var READ_URL = 'https://www.wattpad.com/user/YOUR_WATTPAD';
+document.getElementById('read-link').href = READ_URL;
+// ───────────────────────────────────
+
+// ── TRAIT SYSTEM ──
+// Every man carries 3 defining traits drawn from the same shared vocabulary below.
+// Every swipe card is tagged with 1-2 of those traits (not just "belongs to one man").
+// A "yes" swipe adds to every trait on that card, so your match is whoever's own
+// trait profile overlaps the most with the traits you actually swiped yes on -
+// not just whichever single card happened to carry his name.
+var TRAITS = ['protective', 'possessive', 'controlling', 'loyal', 'reckless', 'charming',
+  'stoic', 'secretive', 'proud', 'short-tempered', 'devoted', 'vengeful'];
+
+// Every card line and every blurb below is pulled or lightly trimmed straight from the
+// actual manuscripts (not invented) so the reveal always ties back to something real in
+// the books. Traits are our own tags on top of that real material, used only for matching.
+var MEN = {
+  abhiraj: { name: 'Abhiraj Agnivanshi', fam: 'Agnivanshi, "Babasaheb"', traits: ['controlling', 'protective', 'proud'],
+    blurb: 'Runs Chandravanipur like a man who has never once had to ask twice. Calls it protecting her. Half the time it is.',
+    quotes: ['Brown eyes are innocent, but black says, fear me.', 'Yes, I deceive people. I am a politician, what do you expect?'] },
+  aadheesh: { name: 'Aadheesh Agnivanshi', fam: 'Agnivanshi', traits: ['proud', 'devoted', 'charming'],
+    blurb: 'Calls himself heartless and dares you to prove otherwise. Mostly, you cannot.',
+    quotes: ['I am a heartless man, but that woman has her ways to make people worry about her.', 'I am the real son. No matter what Chandravanipur thinks, I am to be respected.'] },
+  daiwik: { name: 'Daiwik Agnihotri', fam: 'Agnihotri', traits: ['secretive', 'loyal', 'devoted'],
+    blurb: 'Loyalty is the only word he trusts. He has also lied, more than once, to the person he is loyal to.',
+    quotes: ['Loyalty is not a property you can give away for chump changes.', 'Zehra, I was the tragedy of your life.'] },
+  vidyut: { name: 'Vidyut Daiwar', fam: 'Daiwar', traits: ['secretive', 'controlling', 'protective'],
+    blurb: 'Decides what safety looks like for the women in his life, and rarely asks if they agree with the decision.',
+    quotes: ['I order you to be happy, do you understand me, Manyata Daiwar?', 'I always end up being the reason for your tears.'] },
+  daharthya: { name: 'Daharthya Rajput', fam: 'Rajput, King of Vardhgarh', traits: ['proud', 'vengeful', 'stoic'],
+    blurb: 'Has never once begged for anything. Has also lost nearly everything he refused to beg for.',
+    quotes: ['Here humans are assets, Ahilya!', 'And you know, I never lose a bet.'] },
+  ekvarthya: { name: 'Ekvarthya Rajput', fam: 'Rajput, second brother', traits: ['vengeful', 'short-tempered', 'protective'],
+    blurb: 'Answers cruelty with more of it and calls the result justice. Gentle only with whoever is too small to fight back.',
+    quotes: ['Satan bears no rules, no sins.', 'I am vicious but I will keep you happy!'] },
+  jasvanthya: { name: 'Jasvanthya Rajput', fam: 'Rajput, eldest brother', traits: ['stoic', 'short-tempered', 'secretive'],
+    blurb: 'Says less than he knows. Drinks to quiet a temper he refuses to explain, even to the wife standing in front of him.',
+    quotes: ['You are not wall Samaira, because walls have pillars.', 'I think you should go to your father\u2019s house Samaira.'] },
+  prithviraj: { name: 'Prithviraj Adhvaryu', fam: 'Adhvaryu', traits: ['devoted', 'loyal', 'proud'],
+    blurb: 'Pays every debt in full, including the ones no one asked him to pay. Still has not forgiven himself for the one he cannot.',
+    quotes: ['So what? It won\u2019t be the first time we kidnap a bride from her wedding.', 'Do you know what\u2019s your problem, Manyata? You say nothing and expect everyone to understand you.'] },
+  dev: { name: 'Devakshaya Agnihotri', fam: 'Agnihotri, Daiwik\u2019s brother', traits: ['reckless', 'devoted', 'charming'],
+    blurb: 'Jokes hardest right before doing something reckless. Would rather be thought cruel than admit how much he actually cares.',
+    quotes: ['Every touch laid upon you without your consent, doesn\u2019t make you unpure, because it doesn\u2019t count.', 'The 50 earned with dignity feels greater than 500 earned with immorality.'] },
+  eklavya: { name: 'Eklavya Jasvanthya Rajput', fam: 'Rajput', traits: ['short-tempered', 'controlling', 'possessive'],
+    blurb: 'Cannot stand being challenged, least of all by the one person who keeps doing it anyway. Has crossed a line with her before, and called it her fault for pushing him there.',
+    quotes: [] },
+  aragya: { name: 'Aragya Agnivanshi', fam: 'Agnivanshi', traits: ['protective', 'reckless', 'proud'],
+    blurb: 'Rides like it is the only freedom he gets, and has sworn he will never become the kind of man his father is.',
+    quotes: ['I can watch blood drip from every human on earth, including my father.', 'Only that what is tough can protect you, be it family.'] },
+  raajvanshya: { name: 'Raajvanshya Rajput', fam: 'Rajput', traits: ['proud', 'controlling', 'short-tempered'],
+    blurb: 'Was raised certain the throne is his by birthright, and has never once had to question it.',
+    quotes: ['A man can be all, never a victim.', 'A forest can\u2019t have two alpha kings!'] },
+  devrat: { name: 'Devrat Agnivanshi', fam: 'Agnivanshi', traits: ['stoic', 'secretive', 'loyal'],
+    blurb: 'Quiet and steady until the subject turns to fairness. Numbs a very old resentment with whatever is closest at hand.',
+    quotes: ['Fairness never was a trait running in my household.', 'Maybe they hadn\u2019t been the fairest parent, but I never had another pair to call mine and love them more in unfairness.'] },
+  harshvardhan: { name: 'Harshvardhan Agnivanshi', fam: 'Agnivanshi, "Vardhan"', traits: ['proud', 'controlling', 'short-tempered'],
+    blurb: 'Needs to win every room he walks into, and calls it discipline. Terrified, underneath it, of being a disappointment like his father.',
+    quotes: ['A life without dignity and title that doesn\u2019t make you proud is a life lived in vain.', 'Brilliance comes with discipline and discipline comes with having rules to follow.'] },
+  idhanth: { name: 'Idhanth Agnivanshi', fam: 'Agnivanshi', traits: ['secretive', 'proud', 'charming'],
+    blurb: 'Notices everything about everyone in the room, and still somehow thinks mostly about himself.',
+    quotes: ['What does this place own that it rules a string in me that even I can\u2019t pull?'] },
+  aaryaman: { name: 'Aaryaman Ekvarthya Rajput', fam: 'Rajput', traits: ['stoic', 'protective', 'loyal'],
+    blurb: 'Has never once complained about being hurt, and has never once been asked if he was. Fiercely protective of the people he calls his.',
+    quotes: ['I am loved, but at cost of never being told or shown, that I am.', 'You are my son, and are whole me. Do you understand?'] },
+  dasharth: { name: 'Dasharth Swaraj Dharan', fam: 'Dharan', traits: ['charming', 'reckless', 'devoted'],
+    blurb: 'Charms a room in seconds, and has hurt the one person who trusted that charm the most.',
+    quotes: ['Dasharth is nothing if not his family. To know me is to know my family.', 'I am a horrible man, Kehr. I think I gravely hurt someone.'] },
+  vishwaviraj: { name: 'Vishwaviraj Adhvaryu', fam: 'Adhvaryu', traits: ['stoic', 'controlling', 'protective'],
+    blurb: 'Refuses to surrender anything, including the people he has already lost. Keeps everyone at a careful distance, and calls it protection.',
+    quotes: ['I will not bow.', 'Bro code.'] },
+  tejveer: { name: 'Tejveer Agnihotri', fam: 'Agnihotri', traits: ['stoic', 'loyal', 'protective'],
+    blurb: 'Was born inside a jail cell, and has always believed his fate was decided before that. Terrified of hurting the family he would die for.',
+    quotes: ['I can fight and win any war if I have my family by my side.', 'I write it like preordained with no changes to be reversed.'] },
+  anand: { name: 'Anand Agarwal', fam: 'Agarwal', traits: ['possessive', 'controlling', 'protective'],
+    blurb: 'Confuses owning someone with loving them, and has never once been made to answer for the difference. This one was never a love story. Maybe swipe a little more carefully next time.',
+    quotes: [], twist: true },
+  joshil: { name: 'Joshil Rajadi', fam: 'Rajadi', traits: ['controlling', 'proud', 'short-tempered'],
+    blurb: 'Confuses respect with fear, and has stopped noticing which one people actually give him. Would trade his own sister\u2019s happiness for the family\u2019s good name. This one was never a love story either. Maybe swipe a little more carefully next time.',
+    quotes: [], twist: true }
+};
+
+// The 24 swipe cards - no names shown while playing. Each is a real trait or scene from the
+// books, tagged with the traits it represents so it can count toward ANY man who shares
+// that trait, not only the one whose book it came from.
+var CARDS = [
+  { man: 'abhiraj', line: 'Decides what is best for her before she has finished speaking. Caring, or controlling?', traits: ['controlling', 'protective'] },
+  { man: 'aadheesh', line: 'Wants to be loved for something other than what he is worth.', traits: ['proud', 'devoted'] },
+  { man: 'daiwik', line: 'Has lied to keep the peace, and would do it again.', traits: ['secretive', 'loyal'] },
+  { man: 'vidyut', line: 'Says less than he knows, every single time. Reassuring, or a little too convenient?', traits: ['secretive', 'controlling'] },
+  { man: 'daharthya', line: 'Still keeps score, even with the one he calls his equal.', traits: ['proud', 'vengeful'] },
+  { man: 'ekvarthya', line: 'Answers cruelty with more of it, and calls that fair.', traits: ['vengeful', 'short-tempered'] },
+  { man: 'jasvanthya', line: 'Drinks to quiet a temper he will not explain.', traits: ['stoic', 'short-tempered'] },
+  { man: 'prithviraj', line: 'Still has not forgiven himself for the one thing he cannot undo.', traits: ['devoted', 'loyal'] },
+  { man: 'dev', line: 'Would rather look cruel than admit how much he cares.', traits: ['reckless', 'devoted'] },
+  { man: 'eklavya', line: 'Has crossed a line with her before, and blames her for pushing him there.', traits: ['short-tempered', 'controlling'] },
+  { man: 'aragya', line: 'Has never once raised a hand against the people he calls family. Everyone else is a different story.', traits: ['protective', 'reckless'] },
+  { man: 'raajvanshya', line: 'Was born already certain the throne is his, and has never once been told otherwise.', traits: ['proud', 'controlling'] },
+  { man: 'devrat', line: 'Numbs a very old unfairness with whatever is closest at hand.', traits: ['stoic', 'secretive'] },
+  { man: 'harshvardhan', line: 'Needs to win every room he walks into, and calls it discipline.', traits: ['proud', 'controlling'] },
+  { man: 'harshvardhan', line: 'Tells people exactly where they went wrong, and never once where he did.', traits: ['proud', 'short-tempered'] },
+  { man: 'idhanth', line: 'Notices everything about everyone, and still thinks mostly about himself.', traits: ['secretive', 'proud'] },
+  { man: 'aaryaman', line: 'Has never once complained about being hurt, and has never once been asked if he was.', traits: ['stoic', 'protective'] },
+  { man: 'dasharth', line: 'Charms a room in seconds, and has hurt the one person who trusted that charm the most.', traits: ['charming', 'reckless'] },
+  { man: 'vishwaviraj', line: 'Refuses to surrender anything, including the people he has already lost.', traits: ['stoic', 'controlling'] },
+  { man: 'tejveer', line: 'Was born inside a jail cell, and still thinks his fate was decided before that.', traits: ['stoic', 'loyal'] },
+  { man: 'anand', line: 'Calls it love. Everyone around him calls it something else.', traits: ['possessive', 'controlling'] },
+  { man: 'anand', line: 'Mistakes owning someone for keeping them safe.', traits: ['possessive', 'protective'] },
+  { man: 'joshil', line: 'Confuses respect with fear, and has stopped noticing which one people actually give him.', traits: ['controlling', 'proud'] },
+  { man: 'joshil', line: 'Would trade his own sister\u2019s happiness for the family\u2019s good name.', traits: ['proud', 'controlling'] }
+];
+
+var idx = 0, yes = 0, no = 0;
+var scores = {};          // direct "liked his own card" tally, kept as a tie-nudge
+var traitScore = {};      // the real driver of the match - one counter per trait
+Object.keys(MEN).forEach(function(k) { scores[k] = 0; });
+TRAITS.forEach(function(t) { traitScore[t] = 0; });
+
+function shuffledOrder() {
+  var order = CARDS.map(function(_, i) { return i; });
+  for (var i = order.length - 1; i > 0; i--) {
+    var j = Math.floor(Math.random() * (i + 1));
+    var t = order[i]; order[i] = order[j]; order[j] = t;
+  }
+  return order;
+}
+var order = shuffledOrder();
+
+// Purely decorative - the same on every card, so it never hints at who's behind it.
+var SIGIL_SVG = '<svg viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+  '<circle cx="24" cy="24" r="20" stroke="#d4af37" stroke-width="1" opacity=".55"/>' +
+  '<path d="M24 7 L27 21 L41 24 L27 27 L24 41 L21 27 L7 24 L21 21 Z" stroke="#d4af37" stroke-width="1.1" opacity=".8"/>' +
+  '<circle cx="24" cy="24" r="3" fill="#d4af37" opacity=".9"/>' +
+  '</svg>';
+
+function renderDeck() {
+  document.getElementById('card-idx').textContent = Math.min(idx + 1, CARDS.length);
+  document.getElementById('prog').style.width = Math.round(idx / CARDS.length * 100) + '%';
+  document.getElementById('count-yes').textContent = yes + ' \u2665';
+  document.getElementById('count-no').textContent = '\u2717 ' + no;
+  document.getElementById('card-total').textContent = CARDS.length;
+
+  var deck = document.getElementById('deck');
+  deck.innerHTML = '';
+  for (var layer = 2; layer >= 0; layer--) {
+    var cardIdx = idx + layer;
+    if (cardIdx >= CARDS.length) continue;
+    var c = CARDS[order[cardIdx]];
+    var div = document.createElement('div');
+    div.className = 'swipe-card ' + (layer === 0 ? 'top' : 'stack-' + layer);
+    div.innerHTML = '<div class="stamp yes">YES</div><div class="stamp no">PASS</div>' +
+      '<div class="card-sigil">' + SIGIL_SVG + '</div>' +
+      '<div class="card-mark">Card ' + (cardIdx + 1) + ' of ' + CARDS.length + '</div>' +
+      '<div class="card-line-wrap"><div class="card-line">' + c.line + '</div></div>';
+    deck.appendChild(div);
+    if (layer === 0) attachSwipe(div);
+  }
+}
+
+function attachSwipe(cardEl) {
+  var startX = 0, dx = 0, dragging = false;
+  var yesStamp = cardEl.querySelector('.stamp.yes'), noStamp = cardEl.querySelector('.stamp.no');
+  cardEl.addEventListener('pointerdown', function(e) {
+    dragging = true; startX = e.clientX;
+    try { cardEl.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  cardEl.addEventListener('pointermove', function(e) {
+    if (!dragging) return;
+    dx = e.clientX - startX;
+    cardEl.style.transform = 'translate(' + dx + 'px,0) rotate(' + (dx / 16) + 'deg)';
+    yesStamp.style.opacity = dx > 15 ? Math.min(1, dx / 90) : 0;
+    noStamp.style.opacity = dx < -15 ? Math.min(1, (-dx) / 90) : 0;
+  });
+  function end() {
+    if (!dragging) return;
+    dragging = false;
+    if (dx > 80) { flyOut(1, 'yes'); }
+    else if (dx < -80) { flyOut(-1, 'no'); }
+    else {
+      cardEl.style.transform = '';
+      yesStamp.style.opacity = 0; noStamp.style.opacity = 0;
+    }
+    dx = 0;
+  }
+  cardEl.addEventListener('pointerup', end);
+  cardEl.addEventListener('pointercancel', end);
+  function flyOut(dir, direction) {
+    cardEl.style.transform = 'translate(' + (dir * 560) + 'px,-20px) rotate(' + (dir * 24) + 'deg)';
+    cardEl.style.opacity = '0';
+    cardEl.style.pointerEvents = 'none';
+    setTimeout(function() { choose(direction); }, 180);
+  }
+}
+
+function showVoteToast(direction) {
+  var toast = document.getElementById('vote-toast');
+  if (!toast) return;
+  toast.className = 'vote-toast ' + (direction === 'yes' ? 'yes' : 'no');
+  toast.textContent = direction === 'yes' ? 'LIKED' : 'PASSED';
+  // force reflow so the animation restarts even on back-to-back swipes
+  void toast.offsetWidth;
+  toast.classList.add('fire');
+  setTimeout(function() { toast.classList.remove('fire'); }, 780);
+}
+
+var swipeStack = [];
+
+function choose(direction) {
+  var c = CARDS[order[idx]];
+  if (direction === 'yes') {
+    yes++;
+    scores[c.man] += 1;
+    (c.traits || []).forEach(function(t) { traitScore[t] += 1; });
+  } else {
+    no++;
+  }
+  swipeStack.push({ man: c.man, direction: direction, traits: c.traits || [] });
+  showVoteToast(direction);
+  idx++;
+  updateUndoBtn();
+  if (idx >= CARDS.length) {
+    setTimeout(renderResult, 200);
+  } else {
+    setTimeout(renderDeck, 120);
+  }
+}
+
+function undoLast() {
+  if (!swipeStack.length || idx <= 0) return;
+  var last = swipeStack.pop();
+  idx--;
+  if (last.direction === 'yes') {
+    yes--;
+    scores[last.man] -= 1;
+    (last.traits || []).forEach(function(t) { traitScore[t] -= 1; });
+  } else { no--; }
+  renderDeck();
+  updateUndoBtn();
+}
+
+function updateUndoBtn() {
+  var b = document.getElementById('undo-btn');
+  if (b) b.disabled = swipeStack.length === 0;
+}
+
+var matchedId = null;
+var lastPct = 0;
+
+function renderResult(forceId, forcePct) {
+  document.getElementById('prog').style.width = '100%';
+  var pct;
+  var bestAffinity = 0;
+  if (forceId && MEN[forceId]) {
+    // Picking up a shared link exactly where the other phone left off - no reroll.
+    matchedId = forceId;
+    pct = (typeof forcePct === 'number' && !isNaN(forcePct)) ? Math.max(0, Math.min(99, forcePct)) : 90;
+  } else {
+    // Trait-overlap match: every man's weight is how much his own 3 traits line up with
+    // the traits you actually swiped yes on (plus a small nudge for liking his own card
+    // directly), with a floor of 1 so every man keeps a real, non-zero shot - equal odds
+    // when nobody's traits are favored, and a genuine lean toward whoever you lean toward.
+    var weights = Object.keys(MEN).map(function(k) {
+      var affinity = (MEN[k].traits || []).reduce(function(sum, t) { return sum + traitScore[t]; }, 0);
+      return { k: k, affinity: affinity, w: affinity * 2 + scores[k] + 1 };
+    });
+    var total = weights.reduce(function(sum, w) { return sum + w.w; }, 0);
+    var r = Math.random() * total, cum = 0;
+    var picked = weights[weights.length - 1];
+    for (var i = 0; i < weights.length; i++) {
+      cum += weights[i].w;
+      if (r <= cum) { picked = weights[i]; break; }
+    }
+    matchedId = picked.k;
+    bestAffinity = picked.affinity + scores[matchedId];
+    // Diminishing-returns curve: 0 overlap still reads as a real match (~55%), heavy
+    // overlap climbs toward the high 90s without ever feeling like simple addition.
+    pct = Math.min(99, 55 + Math.round((bestAffinity / (bestAffinity + 4)) * 40) + Math.floor(Math.random() * 5));
+  }
+  lastPct = pct;
+  var man = MEN[matchedId];
+
+  document.getElementById('deck-section').classList.add('hide');
+  document.getElementById('result-section').classList.add('show');
+
+  document.getElementById('res-you').textContent = man.twist ? 'Wait - this isn\u2019t a match' : 'You matched with';
+  document.getElementById('res-name').textContent = man.name;
+  document.getElementById('res-pct').textContent = man.twist ? 'Plot twist' : (pct + '% match');
+  document.getElementById('res-fam').textContent = man.fam;
+  document.getElementById('res-role').textContent = man.blurb;
+  var resultBox = document.getElementById('result-section');
+  resultBox.classList.toggle('twist', !!man.twist);
+
+  // Tinder-profile touch: a monogram "avatar" where a photo would sit, and - when it's a
+  // real match - the traits you actually swiped yes on that he shares.
+  var initials = man.name.split(' ').map(function(w) { return w[0]; }).join('').slice(0, 2);
+  document.getElementById('res-avatar').innerHTML = '<span>' + initials + '</span>';
+  var commonEl = document.getElementById('res-common');
+  if (man.twist) {
+    commonEl.textContent = '';
+  } else {
+    var shared = (man.traits || []).filter(function(t) { return traitScore[t] > 0; });
+    commonEl.innerHTML = shared.length
+      ? 'You both swiped yes on <strong>' + shared.join(', ') + '</strong>'
+      : 'A wildcard pick this time \u2014 swipe again and lean harder into what you like.';
+  }
+  document.getElementById('res-quotes').innerHTML = (man.quotes && man.quotes.length) ? man.quotes.map(function(q) {
+    return '<blockquote>' + q + '</blockquote>';
+  }).join('') : '';
+
+  var shareText;
+  if (man.twist) {
+    // Softened on purpose: the text alone shouldn't spoil the twist for whoever opens the link next.
+    shareText = 'I swiped through 24 real traits from the Rachayetria Universe and got a result I was NOT expecting. ' +
+      'Try it yourself and see who you get.\n\n' + (location.href.split('?')[0]);
+  } else {
+    shareText = 'I swiped through 24 real traits from the Rachayetria Universe (no names shown) and matched with ' +
+      man.name + ' (' + pct + '% match).' +
+      (man.quotes && man.quotes.length ? '\n"' + man.quotes[0] + '"' : '') +
+      '\n\nFind your match: ' + (location.href.split('?')[0]);
+  }
+  document.getElementById('share-text').textContent = shareText;
+  window._shareText = shareText;
+
+  window.scrollTo(0, 0);
+  if (document.fonts && document.fonts.ready) {
+    document.fonts.ready.then(function() { drawCard(man, pct); });
+  } else {
+    drawCard(man, pct);
+  }
+}
+
+function wrapLines(ctx, text, maxWidth) {
+  var words = text.split(' '), lines = [], line = '';
+  words.forEach(function(w) {
+    var test = line ? line + ' ' + w : w;
+    if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = w; } else { line = test; }
+  });
+  if (line) lines.push(line);
+  return lines;
+}
+
+function roundRectPath(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawCard(man, pct) {
+  var cv = document.getElementById('card-canvas');
+  var ctx = cv.getContext('2d');
+  var W = cv.width, H = cv.height;
+
+  var bg = ctx.createRadialGradient(W/2, H*0.1, 10, W/2, H*0.1, W*0.9);
+  bg.addColorStop(0, '#2a1248'); bg.addColorStop(0.45, '#180a2a'); bg.addColorStop(1, '#07040d');
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = 'rgba(212,175,55,.55)'; ctx.lineWidth = 3; ctx.strokeRect(36, 36, W - 72, H - 72);
+  ctx.strokeStyle = 'rgba(212,175,55,.28)'; ctx.lineWidth = 1; ctx.strokeRect(50, 50, W - 100, H - 100);
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#d4af37'; ctx.font = '600 26px Inter, sans-serif';
+  ctx.save(); ctx.letterSpacing = '6px'; ctx.fillText('RACHAYETRIA UNIVERSE', W/2, 128); ctx.restore();
+
+  // Tinder-style profile "photo": a monogram avatar where a picture would sit.
+  var cx = W / 2, cy = 268, r = 96;
+  var avatarGrad = ctx.createRadialGradient(cx - 28, cy - 34, 12, cx, cy, r);
+  avatarGrad.addColorStop(0, 'rgba(138,99,190,.55)');
+  avatarGrad.addColorStop(1, 'rgba(24,14,40,.96)');
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = avatarGrad; ctx.fill();
+  ctx.lineWidth = 5; ctx.strokeStyle = '#d4af37'; ctx.stroke();
+  var initials = man.name.split(' ').map(function(w) { return w[0]; }).join('').slice(0, 2);
+  ctx.fillStyle = '#f3e5ab'; ctx.font = '700 68px Cinzel, Georgia, serif';
+  ctx.fillText(initials, cx, cy + 24);
+
+  var ny = cy + r + 72;
+
+  ctx.fillStyle = man.twist ? '#8a63be' : '#d4af37'; ctx.font = '600 24px Inter, sans-serif';
+  ctx.save(); ctx.letterSpacing = '5px'; ctx.fillText(man.twist ? 'NOT A MATCH' : 'YOU MATCHED WITH', W/2, ny); ctx.restore();
+  ny += 62;
+
+  ctx.fillStyle = '#f3e5ab'; ctx.font = '700 56px Cinzel, Georgia, serif';
+  var nameLines = wrapLines(ctx, man.name, W - 160);
+  nameLines.forEach(function(ln) { ctx.fillText(ln, W/2, ny); ny += 62; });
+  ny += 14;
+
+  // Match-percent pill, drawn like a profile "verified" badge.
+  if (!man.twist) {
+    var pctText = pct + '% MATCH';
+    ctx.font = '700 28px Inter, sans-serif';
+    var pw = ctx.measureText(pctText).width + 64;
+    var ph = 56;
+    roundRectPath(ctx, cx - pw / 2, ny - ph + 18, pw, ph, ph / 2);
+    ctx.fillStyle = 'rgba(212,175,55,.12)'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#d4af37'; ctx.stroke();
+    ctx.fillStyle = '#d4af37'; ctx.fillText(pctText, cx, ny + 12);
+    ny += 72;
+  } else {
+    ctx.fillStyle = '#8a63be'; ctx.font = '600 34px Inter, sans-serif';
+    ctx.fillText('Plot twist', cx, ny + 8);
+    ny += 72;
+  }
+
+  ctx.fillStyle = '#a094b0'; ctx.font = 'italic 30px "Cormorant Garamond", Georgia, serif';
+  ctx.fillText(man.fam, cx, ny);
+  ny += 50;
+
+  // Trait pills, like a Tinder profile's interest tags - skipped on the twist cards.
+  if (!man.twist && man.traits && man.traits.length) {
+    ny += 6;
+    ctx.font = '600 22px Inter, sans-serif';
+    var pad = 26, gap = 18, pillH = 48;
+    var widths = man.traits.map(function(t) { return ctx.measureText(t.toUpperCase()).width + pad * 2; });
+    var totalW = widths.reduce(function(a, b) { return a + b; }, 0) + gap * (widths.length - 1);
+    var startX = cx - totalW / 2;
+    man.traits.forEach(function(t, i) {
+      var pw2 = widths[i];
+      roundRectPath(ctx, startX, ny - pillH + 16, pw2, pillH, pillH / 2);
+      ctx.fillStyle = 'rgba(212,175,55,.08)'; ctx.fill();
+      ctx.lineWidth = 1.5; ctx.strokeStyle = 'rgba(212,175,55,.6)'; ctx.stroke();
+      ctx.fillStyle = '#f3e5ab';
+      ctx.fillText(t.toUpperCase(), startX + pw2 / 2, ny + 4);
+      startX += pw2 + gap;
+    });
+    ny += 76;
+  } else {
+    ny += 10;
+  }
+
+  ctx.strokeStyle = 'rgba(212,175,55,.4)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(140, ny); ctx.lineTo(W - 140, ny); ctx.stroke();
+  ny += 48;
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#e6e1f0'; ctx.font = 'italic 32px "Cormorant Garamond", Georgia, serif';
+  var blurbLines = wrapLines(ctx, (man.quotes && man.quotes[0]) ? man.quotes[0] : man.blurb, W - 200);
+  var by = ny + 46;
+  blurbLines.forEach(function(ln) { ctx.fillText(ln, 100, by); by += 42; });
+  ctx.textAlign = 'center';
+
+  ctx.strokeStyle = 'rgba(212,175,55,.4)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(140, H - 160); ctx.lineTo(W - 140, H - 160); ctx.stroke();
+
+  ctx.fillStyle = '#a094b0'; ctx.font = '500 26px Inter, sans-serif';
+  ctx.fillText('Find your match:', W/2, H - 110);
+  ctx.fillStyle = '#d4af37'; ctx.font = '600 28px Inter, sans-serif';
+  var link = (location.href.split('?')[0].split('#')[0]) || 'the game link';
+  var linkLines = wrapLines(ctx, link, W - 160).slice(0, 2);
+  var ly = H - 70;
+  linkLines.forEach(function(ln) { ctx.fillText(ln, W/2, ly); ly += 34; });
+
+  var dataUrl = cv.toDataURL('image/png');
+  var prev = document.getElementById('card-preview');
+  prev.src = dataUrl; prev.hidden = false;
+  window._cardDataUrl = dataUrl;
+}
+
+// ── In-app browsers (Instagram, Facebook, TikTok, Line, WeChat, Snapchat) block real
+// file downloads. We detect them up front and send the person to their phone's real
+// browser instead, carrying the exact match along in the link so nothing is lost.
+function isInAppBrowser() {
+  var ua = navigator.userAgent || '';
+  return /Instagram|FBAN|FBAV|Line\/|MicroMessenger|TikTok|Snapchat|BytedanceWebview/i.test(ua);
+}
+
+function buildContinueUrl(manId, pct) {
+  var base = location.href.split('?')[0].split('#')[0];
+  return base + '?m=' + encodeURIComponent(manId) + '&p=' + encodeURIComponent(Math.round(pct));
+}
+
+function openInSystemBrowser(url) {
+  var ua = navigator.userAgent || '';
+  if (/Android/i.test(ua)) {
+    // Known escape hatch: an Android intent link forces the system browser (Chrome) to open,
+    // which breaks fully out of Instagram/Facebook's in-app webview.
+    var stripped = url.replace(/^https?:\/\//, '');
+    location.href = 'intent://' + stripped + '#Intent;scheme=https;package=com.android.chrome;end';
+    setTimeout(function() { window.open(url, '_blank'); }, 700);
+  } else {
+    // iOS in-app browsers cannot be forced open programmatically - but Instagram's own
+    // browser shows a Safari icon in the top-right corner that does exactly this.
+    window.open(url, '_blank');
+    document.getElementById('overlay-note').textContent =
+      'If nothing opened: tap the browser icon at the top-right of this screen, or the \u2022\u2022\u2022 menu, and choose "Open in Safari".';
+  }
+}
+
+function showBrowserOverlay() {
+  document.getElementById('overlay-note').textContent = '';
+  document.getElementById('browser-overlay').classList.add('show');
+}
+
+function closeOverlay() {
+  document.getElementById('browser-overlay').classList.remove('show');
+}
+
+function confirmOpenInBrowser() {
+  if (!matchedId) return;
+  openInSystemBrowser(buildContinueUrl(matchedId, lastPct));
+}
+
+function copyContinueLink() {
+  if (!matchedId) return;
+  var url = buildContinueUrl(matchedId, lastPct);
+  var ta = document.createElement('textarea');
+  ta.value = url; ta.style.position = 'fixed'; ta.style.opacity = '0';
+  document.body.appendChild(ta); ta.select();
+  try {
+    document.execCommand('copy');
+    document.getElementById('overlay-note').textContent = 'Link copied. Paste it into Safari or Chrome.';
+  } catch (e) {
+    document.getElementById('overlay-note').textContent = url;
+  }
+  document.body.removeChild(ta);
+}
+
+function downloadCard() {
+  if (!window._cardDataUrl) return;
+  if (isInAppBrowser()) { showBrowserOverlay(); return; }
+  var a = document.createElement('a');
+  a.href = window._cardDataUrl;
+  a.download = 'rachayetria-match-' + (matchedId || 'result') + '.png';
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
+
+function dataUrlToFile(dataUrl, filename) {
+  var arr = dataUrl.split(','), mime = arr[0].match(/:(.*?);/)[1];
+  var bstr = atob(arr[1]), n = bstr.length, u8arr = new Uint8Array(n);
+  while (n--) { u8arr[n] = bstr.charCodeAt(n); }
+  return new File([u8arr], filename, { type: mime });
+}
+function shareToFriends() {
+  var msg = document.getElementById('copy-msg');
+  var text = window._shareText || '';
+  var url = location.href.split('?')[0];
+  if (navigator.share && window._cardDataUrl) {
+    try {
+      var file = dataUrlToFile(window._cardDataUrl, 'rachayetria-match.png');
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        navigator.share({ files: [file], title: 'Rachayetria Universe', text: text }).catch(function() {});
+        return;
+      }
+    } catch (e) {}
+  }
+  if (navigator.share) { navigator.share({ title: 'Rachayetria Universe', text: text, url: url }).catch(function() {}); return; }
+  copyResult();
+  msg.textContent = 'Your device can\u2019t open the share sheet here - the result was copied instead. Paste it anywhere.';
+}
+function copyResult() {
+  var msg = document.getElementById('copy-msg');
+  if (navigator.clipboard) {
+    navigator.clipboard.writeText(window._shareText || '').then(function() {
+      msg.textContent = 'Copied!'; setTimeout(function() { msg.textContent = ''; }, 2500);
+    }).catch(fallbackCopy);
+  } else { fallbackCopy(); }
+  function fallbackCopy() {
+    var ta = document.createElement('textarea');
+    ta.value = window._shareText || ''; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand('copy'); msg.textContent = 'Copied!'; } catch (e) { msg.textContent = 'Select the text above to copy.'; }
+    document.body.removeChild(ta); setTimeout(function() { msg.textContent = ''; }, 2500);
+  }
+}
+
+function restart() {
+  idx = 0; yes = 0; no = 0;
+  swipeStack = [];
+  Object.keys(MEN).forEach(function(k) { scores[k] = 0; });
+  TRAITS.forEach(function(t) { traitScore[t] = 0; });
+  order = shuffledOrder();
+  document.getElementById('result-section').classList.remove('show');
+  document.getElementById('deck-section').classList.remove('hide');
+  document.getElementById('card-preview').hidden = true;
+  updateUndoBtn();
+  // Clear the shared-match link, if we arrived from one, so "swipe again" is a fresh deck.
+  if (window.history && window.history.replaceState) {
+    window.history.replaceState(null, '', location.href.split('?')[0].split('#')[0]);
+  }
+  renderDeck();
+  window.scrollTo(0, 0);
+}
+
+document.getElementById('card-total').textContent = CARDS.length;
+
+(function () {
+  var params = new URLSearchParams(location.search);
+  var mParam = params.get('m');
+  var pParam = params.get('p');
+  if (mParam && MEN[mParam]) {
+    // Someone tapped "Open in Browser" from inside Instagram (or opened a shared link) -
+    // show the exact same match immediately instead of a fresh deck.
+    document.getElementById('deck-section').classList.add('hide');
+    renderResult(mParam, parseInt(pParam, 10));
+  } else {
+    renderDeck();
+  }
+})();
+</script>
+<div class="overlay-mask" id="browser-overlay">
+  <div class="overlay-box">
+    <h3>Downloads are blocked here</h3>
+    <p>Instagram's built-in browser won't let you save images. Tap below to open this match in your phone's browser - it will show the same result, and the download will work there.</p>
+    <button class="btn primary" onclick="confirmOpenInBrowser()">Open in Browser</button>
+    <button class="btn" onclick="copyContinueLink()">Copy link instead</button>
+    <p class="overlay-note" id="overlay-note"></p>
+    <button class="overlay-close" onclick="closeOverlay()">Close</button>
+  </div>
+</div>
+</body>
+</html>
